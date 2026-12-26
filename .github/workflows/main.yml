@@ -34,46 +34,23 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bc \
-            bison \
-            build-essential \
-            cpio \
-            curl \
-            flex \
-            fontconfig \
-            g++-multilib \
-            gcc-multilib \
-            git \
-            gnupg \
-            lib32ncurses5-dev \
-            lib32z1-dev \
-            libc6-dev-i386 \
-            libgl1-mesa-dev \
-            libncurses5 \
-            libx11-dev \
-            libxml2-utils \
-            lzma \
-            python-is-python3 \
-            python3 \
-            unzip \
-            x11proto-core-dev \
-            xsltproc \
-            xz-utils \
-            zip \
-            zlib1g-dev
+            bc bison build-essential cpio curl flex fontconfig \
+            g++-multilib gcc-multilib git gnupg \
+            lib32ncurses5-dev lib32z1-dev libc6-dev-i386 \
+            libgl1-mesa-dev libncurses5 libx11-dev \
+            libxml2-utils lzma python-is-python3 python3 \
+            rsync unzip x11proto-core-dev xsltproc \
+            xz-utils zip zlib1g-dev
 
       - name: Install Android Repo tool
         shell: bash
         run: |
           mkdir -p "$HOME/bin"
-
           curl -fL \
             https://storage.googleapis.com/git-repo-downloads/repo \
             -o "$HOME/bin/repo"
-
           chmod +x "$HOME/bin/repo"
           echo "$HOME/bin" >> "$GITHUB_PATH"
-
           "$HOME/bin/repo" version
 
       - name: Validate Moto G31 device tree
@@ -87,11 +64,10 @@ jobs:
           test -f BoardConfig.mk
           test -f device.mk
           test -f recovery.fstab
-
-          echo "Checking prebuilt kernel..."
           test -f prebuilt/kernel
           test -f prebuilt/dtb.img
 
+          echo "Device tree validation successful"
           ls -lh prebuilt/
 
       - name: Sync OrangeFox source
@@ -128,19 +104,7 @@ jobs:
           test -f "$DEST/prebuilt/kernel"
           test -f "$DEST/prebuilt/dtb.img"
 
-          echo "Moto G31 tree installed successfully"
-       
-      - name: Place device tree and verify binary permissions
-        run: |
-          rm -rf twrp_ws/device/motorola/coful
-          mkdir -p twrp_ws/device/motorola
-          cp -a dt_coful twrp_ws/device/motorola/coful
-          rm -rf twrp_ws/device/motorola/coful/.git
-          chmod +x \
-            twrp_ws/device/motorola/coful/recovery/root/first_stage_ramdisk/system/bin/snapuserd \
-            twrp_ws/device/motorola/coful/recovery/root/system/bin/mtk_plpath_utils \
-            twrp_ws/device/motorola/coful/recovery/root/vendor/bin/mcDriverDaemon \
-            twrp_ws/device/motorola/coful/recovery/root/vendor/bin/hw/*
+          echo "Moto G31 device tree installed successfully"
 
       - name: Check OrangeFox configuration
         shell: bash
@@ -158,7 +122,7 @@ jobs:
       - name: Build OrangeFox
         shell: bash
         run: |
-          set -o pipefail
+          set -euxo pipefail
 
           cd "$RUNNER_TEMP/fox_12.1"
 
@@ -191,6 +155,25 @@ jobs:
             -type f \( -name "*.img" -o -name "*.zip" \) \
             -print 2>/dev/null || true
 
+      - name: Debug build log
+        if: always()
+        shell: bash
+        run: |
+          LOG="$RUNNER_TEMP/fox_12.1/build.log"
+
+          if [ -f "$LOG" ]; then
+            echo "===== LAST 150 BUILD LOG LINES ====="
+            tail -n 150 "$LOG"
+          else
+            echo "build.log was not created"
+          fi
+
+          echo "===== OUTPUT FILES ====="
+
+          find "$RUNNER_TEMP/fox_12.1/out" \
+            -type f \( -name "*.img" -o -name "*.zip" \) \
+            -print 2>/dev/null || true
+
       - name: Check boot image size
         if: success()
         shell: bash
@@ -213,7 +196,7 @@ jobs:
             exit 1
           fi
 
-          echo "Boot image is within the 32 MiB limit"
+          echo "Boot image is within 32 MiB"
 
       - name: Upload OrangeFox artifacts
         if: always()
@@ -225,26 +208,4 @@ jobs:
             ${{ runner.temp }}/fox_12.1/out/target/product/coful/*.zip
             ${{ runner.temp }}/fox_12.1/build.log
           if-no-files-found: warn
-          retention-days:
-        
-       - name: Publish GitHub Release
-  
-         uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: TWRP 12.1 coful Official Build #${{ github.run_number }}
-          prerelease: false
-          body: |
-            Official **TWRP 12.1** (`3.7.1_12-0`) release for **Motorola Moto G31** (`coful` / `cofud`, `mt6768`).
-
-            ### Highlights
-            - Bundled with custom kernel (`Image.gz` with **EROFS**, **`CONFIG_RD_LZMA=y`**, and **BakaSU**) + `first_stage_ramdisk` (dual `ext4` + `erofs`) so both **Android system** and **TWRP recovery** boot from `boot` (`<= 32 MiB`)
-            - Hardware **FBEv2 + Metadata decryption** (`/data` + `/metadata`) via Trustonic TEE & Keymaster 4.1
-            - Working touchscreen (`fts_ts` / Goodix), **ADB**, and **MTP** (`ffs.mtp`)
-
-            ### Flashing
-            ```bash
-            fastboot flash boot twrp-coful-boot.img
-            ```
-          files: |
-            out_release/twrp-coful-boot.img
+          retention-days: 7
