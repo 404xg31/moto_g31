@@ -122,7 +122,7 @@ jobs:
       - name: Build OrangeFox
         shell: bash
         run: |
-          set -euxo pipefail
+          set -exo pipefail
 
           cd "$RUNNER_TEMP/fox_12.1"
 
