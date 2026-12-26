@@ -26,6 +26,7 @@ jobs:
       - name: Checkout Moto G31 device tree
         uses: actions/checkout@v4
         with:
+          repository: 404xg31/moto_g31
           ref: android-12.1
           path: dt_coful
 
@@ -34,40 +35,57 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential cpio curl flex fontconfig \
-            g++-multilib gcc-multilib git gnupg \
-            lib32ncurses5-dev lib32z1-dev libc6-dev-i386 \
-            libgl1-mesa-dev libncurses5 libx11-dev \
-            libxml2-utils lzma python-is-python3 python3 \
+            bc bison build-essential ccache cpio curl \
+            flex fontconfig g++-multilib gcc-multilib \
+            git git-lfs gnupg lib32ncurses5-dev lib32z1-dev \
+            libc6-dev-i386 libelf-dev libgl1-mesa-dev \
+            liblz4-tool libncurses5 libncurses5-dev \
+            libssl-dev libx11-dev libxml2-utils lz4 lzma \
+            openjdk-11-jdk python-is-python3 python3 \
             rsync unzip x11proto-core-dev xsltproc \
             xz-utils zip zlib1g-dev
+
+          java -version
+          python3 --version
 
       - name: Install Android Repo tool
         shell: bash
         run: |
           mkdir -p "$HOME/bin"
+
           curl -fL \
             https://storage.googleapis.com/git-repo-downloads/repo \
             -o "$HOME/bin/repo"
+
           chmod +x "$HOME/bin/repo"
           echo "$HOME/bin" >> "$GITHUB_PATH"
+
           "$HOME/bin/repo" version
 
-      - name: Validate Moto G31 device tree
+      - name: Validate device tree
         shell: bash
         run: |
+          set -e
           cd dt_coful
 
-          test -f AndroidProducts.mk
-          test -f twrp_coful.mk
-          test -f fox_coful.mk
-          test -f BoardConfig.mk
-          test -f device.mk
-          test -f recovery.fstab
-          test -f prebuilt/kernel
-          test -f prebuilt/dtb.img
+          for f in \
+            AndroidProducts.mk \
+            twrp_coful.mk \
+            fox_coful.mk \
+            BoardConfig.mk \
+            device.mk \
+            recovery.fstab \
+            vendorsetup.sh \
+            prebuilt/kernel \
+            prebuilt/dtb.img
+          do
+            test -f "$f" || {
+              echo "Missing file: $f"
+              exit 1
+            }
+          done
 
-          echo "Device tree validation successful"
+          echo "Device tree verified"
           ls -lh prebuilt/
 
       - name: Sync OrangeFox source
@@ -75,7 +93,8 @@ jobs:
         run: |
           set -e
 
-          git clone https://gitlab.com/OrangeFox/sync.git \
+          git clone \
+            https://gitlab.com/OrangeFox/sync.git \
             "$RUNNER_TEMP/orangefox-sync"
 
           cd "$RUNNER_TEMP/orangefox-sync"
@@ -86,6 +105,8 @@ jobs:
             --branch 12.1 \
             --path "$RUNNER_TEMP/fox_12.1"
 
+          test -f "$RUNNER_TEMP/fox_12.1/build/envsetup.sh"
+
       - name: Install Moto G31 device tree
         shell: bash
         run: |
@@ -95,34 +116,44 @@ jobs:
 
           mkdir -p "$DEST"
 
-          rsync -a \
+          rsync -a --delete \
             --exclude='.git' \
             --exclude='.github' \
             dt_coful/ "$DEST/"
 
           test -f "$DEST/BoardConfig.mk"
+          test -f "$DEST/vendorsetup.sh"
           test -f "$DEST/prebuilt/kernel"
           test -f "$DEST/prebuilt/dtb.img"
 
-          echo "Moto G31 device tree installed successfully"
+          echo "Device tree installed"
 
-      - name: Check OrangeFox configuration
+      - name: Verify source and device configuration
         shell: bash
         run: |
+          set -e
           cd "$RUNNER_TEMP/fox_12.1"
 
-          echo "Device configuration:"
+          echo "Checking OrangeFox source"
+          test -d bootable/recovery
+          test -d build/make
+
+          echo "Checking device product"
+          cat device/motorola/coful/AndroidProducts.mk
+
+          echo "Checking recovery configuration"
           grep -nE \
-            'TARGET_PREBUILT_KERNEL|TARGET_PREBUILT_DTB|BOARD_BOOTIMAGE_PARTITION_SIZE|BOARD_USES_RECOVERY_AS_BOOT' \
+            'BOARD_USES_RECOVERY_AS_BOOT|BOARD_BOOTIMAGE_PARTITION_SIZE|TARGET_PREBUILT_KERNEL|TARGET_PREBUILT_DTB' \
             device/motorola/coful/BoardConfig.mk
 
-          echo "Product registration:"
-          cat device/motorola/coful/AndroidProducts.mk
+          echo "Checking OrangeFox flags"
+          grep -n 'OF_AB_DEVICE_WITH_RECOVERY_PARTITION\|OF_RECOVERY_AB_FULL_REFLASH_RAMDISK' \
+            device/motorola/coful/fox_coful.mk || true
 
       - name: Build OrangeFox
         shell: bash
         run: |
-          set -exo pipefail
+          set -eo pipefail
 
           cd "$RUNNER_TEMP/fox_12.1"
 
@@ -131,29 +162,82 @@ jobs:
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
 
-          source build/envsetup.sh
+          echo "===== LOADING ANDROID ENVIRONMENT ====="
 
-          lunch twrp_coful-eng
+          # envsetup may return non-zero because of an optional file check.
+          # Do not terminate before checking whether its functions loaded.
+          if source build/envsetup.sh; then
+            echo "Environment setup returned success"
+          else
+            echo "Environment setup returned non-zero."
+            echo "Checking loaded build functions..."
+          fi
 
-          echo "Checking selected product..."
+          echo "===== CHECKING BUILD FUNCTIONS ====="
 
-          get_build_var TARGET_PRODUCT
-          get_build_var TARGET_DEVICE
-          get_build_var PRODUCT_OUT
+          declare -F lunch
+          declare -F get_build_var
 
-          echo "Starting OrangeFox compilation..."
+          if ! declare -F lunch >/dev/null; then
+            echo "ERROR: lunch was not loaded"
+            exit 1
+          fi
 
-          mka adbd bootimage 2>&1 | tee build.log
+          if ! declare -F get_build_var >/dev/null; then
+            echo "ERROR: get_build_var was not loaded"
+            exit 1
+          fi
+
+          echo "===== CHECKING AUTOMATIC LUNCH ====="
+
+          # vendorsetup.sh already runs lunch twrp_coful-eng.
+          # Only run lunch if automatic selection did not happen.
+          if [ "${TARGET_PRODUCT:-}" != "twrp_coful" ]; then
+            echo "Automatic lunch not detected. Selecting product."
+            lunch twrp_coful-eng
+          else
+            echo "Automatic lunch already selected twrp_coful"
+          fi
+
+          echo "===== VERIFYING BUILD TARGET ====="
+
+          PRODUCT="$(get_build_var TARGET_PRODUCT)"
+          DEVICE="$(get_build_var TARGET_DEVICE)"
+          PRODUCT_OUT="$(get_build_var PRODUCT_OUT)"
+
+          echo "PRODUCT=$PRODUCT"
+          echo "DEVICE=$DEVICE"
+          echo "PRODUCT_OUT=$PRODUCT_OUT"
+
+          if [ "$PRODUCT" != "twrp_coful" ]; then
+            echo "ERROR: Incorrect product"
+            exit 1
+          fi
+
+          if [ "$DEVICE" != "coful" ]; then
+            echo "ERROR: Incorrect device"
+            exit 1
+          fi
+
+          echo "===== STARTING ORANGEFOX BUILD ====="
+
+          mka adbd bootimage 2>&1 | tee "$RUNNER_TEMP/fox_12.1/build.log"
 
       - name: Find generated images
         if: always()
         shell: bash
         run: |
-          echo "Generated image files:"
+          OUT="$RUNNER_TEMP/fox_12.1/out"
 
-          find "$RUNNER_TEMP/fox_12.1/out" \
-            -type f \( -name "*.img" -o -name "*.zip" \) \
-            -print 2>/dev/null || true
+          echo "===== GENERATED FILES ====="
+
+          if [ -d "$OUT" ]; then
+            find "$OUT" -type f \
+              \( -name "*.img" -o -name "*.zip" \) \
+              -print
+          else
+            echo "Output directory not found"
+          fi
 
       - name: Debug build log
         if: always()
@@ -162,17 +246,11 @@ jobs:
           LOG="$RUNNER_TEMP/fox_12.1/build.log"
 
           if [ -f "$LOG" ]; then
-            echo "===== LAST 150 BUILD LOG LINES ====="
+            echo "===== LAST 150 BUILD LINES ====="
             tail -n 150 "$LOG"
           else
-            echo "build.log was not created"
+            echo "Build log not created"
           fi
-
-          echo "===== OUTPUT FILES ====="
-
-          find "$RUNNER_TEMP/fox_12.1/out" \
-            -type f \( -name "*.img" -o -name "*.zip" \) \
-            -print 2>/dev/null || true
 
       - name: Check boot image size
         if: success()
@@ -188,15 +266,15 @@ jobs:
           SIZE=$(stat -c%s "$IMG")
           LIMIT=33554432
 
-          echo "Boot image size: $SIZE bytes"
-          echo "Maximum allowed: $LIMIT bytes"
+          echo "Boot image: $SIZE bytes"
+          echo "Partition limit: $LIMIT bytes"
 
           if [ "$SIZE" -gt "$LIMIT" ]; then
             echo "ERROR: Image exceeds 32 MiB"
             exit 1
           fi
 
-          echo "Boot image is within 32 MiB"
+          echo "Boot image passed size check"
 
       - name: Upload OrangeFox artifacts
         if: always()
