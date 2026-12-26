@@ -25,20 +25,34 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            git git-lfs curl wget rsync \
-            python3 python-is-python3 \
-            openjdk-11-jdk \
-            bc bison build-essential \
-            ccache flex g++-multilib gcc-multilib \
-            lib32ncurses-dev lib32z1-dev \
-            liblz4-tool libncurses5-dev \
-            libsdl1.2-dev libssl-dev \
-            libxml2 libxml2-utils \
-            lzop pngcrush rsync \
-            schedtool squashfs-tools \
-            unzip xz-utils zip zlib1g-dev \
-            device-tree-compiler
+          sudo apt-get install -y --no-install-recommends \
+            bc \
+            bison \
+            build-essential \
+            cpio \
+            curl \
+            flex \
+            fontconfig \
+            g++-multilib \
+            gcc-multilib \
+            git \
+            gnupg \
+            lib32ncurses5-dev \
+            lib32z1-dev \
+            libc6-dev-i386 \
+            libgl1-mesa-dev \
+            libncurses5 \
+            libx11-dev \
+            libxml2-utils \
+            lzma \
+            python-is-python3 \
+            python3 \
+            unzip \
+            x11proto-core-dev \
+            xsltproc \
+            xz-utils \
+            zip \
+            zlib1g-dev
 
       - name: Install Android Repo tool
         shell: bash
@@ -55,6 +69,45 @@ jobs:
 
           "$HOME/bin/repo" version
 
+      
+       - name: Checkout TWRP device tree
+        uses: actions/checkout@v4
+        with:
+          path: dt_coful
+
+      - name: Fetch latest custom kernel Image.gz from Releases
+        env:
+          KERNEL_TAG: ${{ inputs.kernel_tag }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          tag = os.environ.get("KERNEL_TAG", "").strip()
+          if tag:
+              url = f"https://api.github.com/repos/Gamehacker271/android_kernel_motorola_coful/releases/tags/{tag}"
+              req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "twrp-ci"})
+              with urllib.request.urlopen(req) as resp:
+                  rel = json.loads(resp.read().decode())
+          else:
+              # Kernel workflow publishes prereleases, so /releases/latest returns 404.
+              url = "https://api.github.com/repos/Gamehacker271/android_kernel_motorola_coful/releases?per_page=10"
+              req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "twrp-ci"})
+              with urllib.request.urlopen(req) as resp:
+                  releases = json.loads(resp.read().decode())
+              if not releases:
+                  raise SystemExit("No releases found in android_kernel_motorola_coful")
+              rel = releases[0]
+
+          asset = next((a for a in rel.get("assets", []) if a["name"] == "Image.gz"), None)
+          if not asset:
+              raise SystemExit(f"Image.gz asset not found in release {rel.get('tag_name')}")
+
+          out_path = "dt_coful/prebuilt/Image.gz"
+          print(f"Downloading Image.gz from release {rel['tag_name']} ({asset['size']} bytes)...")
+          urllib.request.urlretrieve(asset["browser_download_url"], out_path)
+          PY
+          ls -lh dt_coful/prebuilt/Image.gz dt_coful/prebuilt/dtb.img
+          gzip -t dt_coful/prebuilt/Image.gz
 
       
       - name: Sync OrangeFox source
