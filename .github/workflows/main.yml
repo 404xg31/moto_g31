@@ -89,6 +89,28 @@ jobs:
           lunch twrp_coful-eng
 
           mka adbd bootimage 2>&1 | tee build.log
+          
+      - name: Check boot image size
+        shell: bash
+        run: |
+          IMG="$RUNNER_TEMP/fox_12.1/out/target/product/coful/boot.img"
+
+          if [ ! -f "$IMG" ]; then
+            echo "boot.img not found!"
+            exit 1
+          fi
+
+          SIZE=$(stat -c%s "$IMG")
+          LIMIT=33554432
+
+          echo "Boot image size: $SIZE bytes"
+
+          if [ "$SIZE" -gt "$LIMIT" ]; then
+            echo "ERROR: Boot image exceeds 32 MiB!"
+            exit 1
+          fi
+
+          echo "Boot image fits the partition!"
 
       - name: Upload OrangeFox artifacts
         if: always()
