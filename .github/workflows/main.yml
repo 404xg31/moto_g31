@@ -14,6 +14,7 @@ jobs:
 
     steps:
       - name: Free disk space
+        shell: bash
         run: |
           df -h
           sudo rm -rf /usr/local/lib/android
@@ -22,37 +23,27 @@ jobs:
           sudo rm -rf /usr/local/share/boost
           df -h
 
+      - name: Checkout Moto G31 device tree
+        uses: actions/checkout@v4
+        with:
+          ref: android-12.1
+          path: dt_coful
+
       - name: Install dependencies
+        shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bc \
-            bison \
-            build-essential \
-            cpio \
-            curl \
-            flex \
-            fontconfig \
-            g++-multilib \
-            gcc-multilib \
-            git \
-            gnupg \
-            lib32ncurses5-dev \
-            lib32z1-dev \
-            libc6-dev-i386 \
-            libgl1-mesa-dev \
-            libncurses5 \
-            libx11-dev \
-            libxml2-utils \
-            lzma \
-            python-is-python3 \
-            python3 \
-            unzip \
-            x11proto-core-dev \
-            xsltproc \
-            xz-utils \
-            zip \
-            zlib1g-dev
+          sudo apt-get install -y \
+            bc bison build-essential cpio curl \
+            flex fontconfig g++-multilib gcc-multilib \
+            git gnupg lib32ncurses5-dev lib32z1-dev \
+            libc6-dev-i386 libgl1-mesa-dev \
+            libncurses5 libx11-dev libxml2-utils \
+            lzma python3 python-is-python3 \
+            unzip x11proto-core-dev xsltproc \
+            xz-utils zip zlib1g-dev \
+            openjdk-11-jdk rsync lzop \
+            libssl-dev libelf-dev device-tree-compiler
 
       - name: Install Android Repo tool
         shell: bash
@@ -64,52 +55,28 @@ jobs:
             -o "$HOME/bin/repo"
 
           chmod +x "$HOME/bin/repo"
-
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
           "$HOME/bin/repo" version
 
-      
-       - name: Checkout TWRP device tree
-        uses: actions/checkout@v4
-        with:
-          path: dt_coful
-
-      - name: Fetch latest custom kernel Image.gz from Releases
-        env:
-          KERNEL_TAG: ${{ inputs.kernel_tag }}
+      - name: Validate Moto G31 device tree
+        shell: bash
         run: |
-          python3 - <<'PY'
-          import json, os, urllib.request
+          cd dt_coful
 
-          tag = os.environ.get("KERNEL_TAG", "").strip()
-          if tag:
-              url = f"https://api.github.com/repos/Gamehacker271/android_kernel_motorola_coful/releases/tags/{tag}"
-              req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "twrp-ci"})
-              with urllib.request.urlopen(req) as resp:
-                  rel = json.loads(resp.read().decode())
-          else:
-              # Kernel workflow publishes prereleases, so /releases/latest returns 404.
-              url = "https://api.github.com/repos/Gamehacker271/android_kernel_motorola_coful/releases?per_page=10"
-              req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "twrp-ci"})
-              with urllib.request.urlopen(req) as resp:
-                  releases = json.loads(resp.read().decode())
-              if not releases:
-                  raise SystemExit("No releases found in android_kernel_motorola_coful")
-              rel = releases[0]
+          test -f AndroidProducts.mk
+          test -f twrp_coful.mk
+          test -f fox_coful.mk
+          test -f BoardConfig.mk
+          test -f device.mk
+          test -f recovery.fstab
 
-          asset = next((a for a in rel.get("assets", []) if a["name"] == "Image.gz"), None)
-          if not asset:
-              raise SystemExit(f"Image.gz asset not found in release {rel.get('tag_name')}")
+          echo "Checking prebuilt kernel..."
+          test -f prebuilt/kernel
+          test -f prebuilt/dtb.img
 
-          out_path = "dt_coful/prebuilt/Image.gz"
-          print(f"Downloading Image.gz from release {rel['tag_name']} ({asset['size']} bytes)...")
-          urllib.request.urlretrieve(asset["browser_download_url"], out_path)
-          PY
-          ls -lh dt_coful/prebuilt/Image.gz dt_coful/prebuilt/dtb.img
-          gzip -t dt_coful/prebuilt/Image.gz
+          ls -lh prebuilt/
 
-      
       - name: Sync OrangeFox source
         shell: bash
         run: |
@@ -126,47 +93,45 @@ jobs:
             --branch 12.1 \
             --path "$RUNNER_TEMP/fox_12.1"
 
-
-      - name: Clone Moto G31 device tree
+      - name: Install Moto G31 device tree
         shell: bash
         run: |
           set -e
-          mkdir -p "$RUNNER_TEMP/fox_12.1/device/motorola"
 
-          git clone --depth=1 \
-            --branch android-12.1 \
-            https://github.com/404xg31/moto_g31.git \
-            "$RUNNER_TEMP/fox_12.1/device/motorola/coful"
+          DEST="$RUNNER_TEMP/fox_12.1/device/motorola/coful"
 
-      - name: Check device configuration
+          mkdir -p "$DEST"
+
+          rsync -a \
+            --exclude='.git' \
+            --exclude='.github' \
+            dt_coful/ "$DEST/"
+
+          test -f "$DEST/BoardConfig.mk"
+          test -f "$DEST/prebuilt/kernel"
+          test -f "$DEST/prebuilt/dtb.img"
+
+          echo "Moto G31 tree installed successfully"
+
+      - name: Check OrangeFox configuration
         shell: bash
         run: |
           cd "$RUNNER_TEMP/fox_12.1"
-          test -f device/motorola/coful/BoardConfig.mk
-          test -f device/motorola/coful/fox_coful.mk
-          test -f device/motorola/coful/twrp_coful.mk
-          test -f device/motorola/coful/prebuilt/kernel
-          test -f device/motorola/coful/prebuilt/dtb.img
 
+          echo "Device configuration:"
+          grep -nE \
+            'TARGET_PREBUILT_KERNEL|TARGET_PREBUILT_DTB|BOARD_BOOTIMAGE_PARTITION_SIZE|BOARD_USES_RECOVERY_AS_BOOT' \
+            device/motorola/coful/BoardConfig.mk
+
+          echo "Product registration:"
+          cat device/motorola/coful/AndroidProducts.mk
 
       - name: Build OrangeFox
         shell: bash
         run: |
+          set -o pipefail
+
           cd "$RUNNER_TEMP/fox_12.1"
-
-          set -euxo pipefail
-
-          echo "Checking device tree..."
-
-          ls -la device/motorola/coful/
-
-          test -f device/motorola/coful/AndroidProducts.mk
-          test -f device/motorola/coful/twrp_coful.mk
-          test -f device/motorola/coful/fox_coful.mk
-          test -f device/motorola/coful/BoardConfig.mk
-
-          echo "Checking product registration..."
-          cat device/motorola/coful/AndroidProducts.mk
 
           export FOX_BUILD_DEVICE=coful
           export FOX_AB_DEVICE=1
@@ -177,22 +142,34 @@ jobs:
 
           lunch twrp_coful-eng
 
-          echo "Checking selected target..."
+          echo "Checking selected product..."
+
           get_build_var TARGET_PRODUCT
           get_build_var TARGET_DEVICE
           get_build_var PRODUCT_OUT
 
-          echo "Starting compilation..."
+          echo "Starting OrangeFox compilation..."
+
           mka adbd bootimage 2>&1 | tee build.log
 
-          
+      - name: Find generated images
+        if: always()
+        shell: bash
+        run: |
+          echo "Generated image files:"
+
+          find "$RUNNER_TEMP/fox_12.1/out" \
+            -type f \( -name "*.img" -o -name "*.zip" \) \
+            -print 2>/dev/null || true
+
       - name: Check boot image size
+        if: success()
         shell: bash
         run: |
           IMG="$RUNNER_TEMP/fox_12.1/out/target/product/coful/boot.img"
 
           if [ ! -f "$IMG" ]; then
-            echo "boot.img not found!"
+            echo "ERROR: boot.img not found"
             exit 1
           fi
 
@@ -200,13 +177,14 @@ jobs:
           LIMIT=33554432
 
           echo "Boot image size: $SIZE bytes"
+          echo "Maximum allowed: $LIMIT bytes"
 
           if [ "$SIZE" -gt "$LIMIT" ]; then
-            echo "ERROR: Boot image exceeds 32 MiB!"
+            echo "ERROR: Image exceeds 32 MiB"
             exit 1
           fi
 
-          echo "Boot image fits the partition!"
+          echo "Boot image is within the 32 MiB limit"
 
       - name: Upload OrangeFox artifacts
         if: always()
@@ -215,6 +193,7 @@ jobs:
           name: OrangeFox-Moto-G31-coful
           path: |
             ${{ runner.temp }}/fox_12.1/out/target/product/coful/*.img
+            ${{ runner.temp }}/fox_12.1/out/target/product/coful/*.zip
             ${{ runner.temp }}/fox_12.1/build.log
           if-no-files-found: warn
           retention-days: 14
