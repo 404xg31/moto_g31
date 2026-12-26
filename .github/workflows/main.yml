@@ -40,17 +40,23 @@ jobs:
             unzip xz-utils zip zlib1g-dev \
             device-tree-compiler
 
+      
       - name: Sync OrangeFox source
         shell: bash
         run: |
           set -e
-          mkdir -p "$RUNNER_TEMP"
+
           git clone https://gitlab.com/OrangeFox/sync.git \
             "$RUNNER_TEMP/orangefox-sync"
 
-          "$RUNNER_TEMP/orangefox-sync/orangefox_sync.sh" \
+          cd "$RUNNER_TEMP/orangefox-sync"
+
+          test -f patches/patch-manifest-fox_12.1.diff
+
+          ./orangefox_sync.sh \
             --branch 12.1 \
             --path "$RUNNER_TEMP/fox_12.1"
+
 
       - name: Clone Moto G31 device tree
         shell: bash
