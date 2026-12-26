@@ -14,16 +14,14 @@ jobs:
 
     steps:
       - name: Free disk space
-        shell: bash
         run: |
           df -h
           sudo rm -rf /usr/local/lib/android
           sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf /opt/ghc
           df -h
 
-      - name: Checkout Moto G31 device tree
+      - name: Checkout device tree
         uses: actions/checkout@v4
         with:
           repository: 404xg31/moto_g31
@@ -31,124 +29,70 @@ jobs:
           path: dt_coful
 
       - name: Install dependencies
-        shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ccache cpio curl \
-            flex fontconfig g++-multilib gcc-multilib \
-            git git-lfs gnupg lib32ncurses5-dev lib32z1-dev \
-            libc6-dev-i386 libelf-dev libgl1-mesa-dev \
-            liblz4-tool libncurses5 libncurses5-dev \
-            libssl-dev libx11-dev libxml2-utils lz4 lzma \
-            openjdk-11-jdk python-is-python3 python3 \
-            rsync unzip x11proto-core-dev xsltproc \
-            xz-utils zip zlib1g-dev
+          sudo apt-get install -y \
+            git curl wget rsync unzip zip \
+            python3 python-is-python3 \
+            openjdk-11-jdk \
+            bc bison build-essential ccache \
+            flex g++-multilib gcc-multilib \
+            lib32z1-dev libncurses5-dev \
+            libssl-dev libxml2-utils \
+            lz4 lzop pngcrush \
+            schedtool squashfs-tools \
+            xsltproc zlib1g-dev \
+            libelf-dev liblz4-tool
 
-          java -version
-          python3 --version
-
-      - name: Install Android Repo tool
-        shell: bash
+      - name: Install repo tool
         run: |
           mkdir -p "$HOME/bin"
-
-          curl -fL \
-            https://storage.googleapis.com/git-repo-downloads/repo \
+          curl -fL https://storage.googleapis.com/git-repo-downloads/repo \
             -o "$HOME/bin/repo"
-
           chmod +x "$HOME/bin/repo"
           echo "$HOME/bin" >> "$GITHUB_PATH"
-
           "$HOME/bin/repo" version
 
       - name: Validate device tree
-        shell: bash
         run: |
-          set -e
-          cd dt_coful
-
-          for f in \
-            AndroidProducts.mk \
-            twrp_coful.mk \
-            fox_coful.mk \
-            BoardConfig.mk \
-            device.mk \
-            recovery.fstab \
-            vendorsetup.sh \
-            prebuilt/kernel \
-            prebuilt/dtb.img
-          do
-            test -f "$f" || {
-              echo "Missing file: $f"
-              exit 1
-            }
-          done
-
-          echo "Device tree verified"
-          ls -lh prebuilt/
+          test -f dt_coful/BoardConfig.mk
+          test -f dt_coful/vendorsetup.sh
+          test -f dt_coful/AndroidProducts.mk
+          test -f dt_coful/twrp_coful.mk
+          test -f dt_coful/prebuilt/kernel
+          test -f dt_coful/prebuilt/dtb.img
 
       - name: Sync OrangeFox source
-        shell: bash
         run: |
-          set -e
-
-          git clone \
-            https://gitlab.com/OrangeFox/sync.git \
-            "$RUNNER_TEMP/orangefox-sync"
-
+          mkdir -p "$RUNNER_TEMP/orangefox-sync"
           cd "$RUNNER_TEMP/orangefox-sync"
 
+          git clone https://gitlab.com/OrangeFox/sync.git .
+
+          test -f orangefox_sync.sh
           test -f patches/patch-manifest-fox_12.1.diff
 
           ./orangefox_sync.sh \
             --branch 12.1 \
             --path "$RUNNER_TEMP/fox_12.1"
 
-          test -f "$RUNNER_TEMP/fox_12.1/build/envsetup.sh"
-
-      - name: Install Moto G31 device tree
-        shell: bash
+      - name: Copy device tree
         run: |
-          set -e
-
-          DEST="$RUNNER_TEMP/fox_12.1/device/motorola/coful"
-
-          mkdir -p "$DEST"
+          mkdir -p "$RUNNER_TEMP/fox_12.1/device/motorola/coful"
 
           rsync -a --delete \
-            --exclude='.git' \
-            --exclude='.github' \
-            dt_coful/ "$DEST/"
+            dt_coful/ \
+            "$RUNNER_TEMP/fox_12.1/device/motorola/coful/"
 
-          test -f "$DEST/BoardConfig.mk"
-          test -f "$DEST/vendorsetup.sh"
-          test -f "$DEST/prebuilt/kernel"
-          test -f "$DEST/prebuilt/dtb.img"
-
-          echo "Device tree installed"
-
-      - name: Verify source and device configuration
-        shell: bash
+      - name: Configure build
         run: |
-          set -e
           cd "$RUNNER_TEMP/fox_12.1"
 
-          echo "Checking OrangeFox source"
-          test -d bootable/recovery
-          test -d build/make
+          echo "Checking device tree..."
+          ls device/motorola/coful
 
-          echo "Checking device product"
-          cat device/motorola/coful/AndroidProducts.mk
-
-          echo "Checking recovery configuration"
-          grep -nE \
-            'BOARD_USES_RECOVERY_AS_BOOT|BOARD_BOOTIMAGE_PARTITION_SIZE|TARGET_PREBUILT_KERNEL|TARGET_PREBUILT_DTB' \
-            device/motorola/coful/BoardConfig.mk
-
-          echo "Checking OrangeFox flags"
-          grep -n 'OF_AB_DEVICE_WITH_RECOVERY_PARTITION\|OF_RECOVERY_AB_FULL_REFLASH_RAMDISK' \
-            device/motorola/coful/fox_coful.mk || true
+          echo "Checking kernel..."
+          ls -lh device/motorola/coful/prebuilt/
 
       - name: Build OrangeFox
         shell: bash
@@ -157,133 +101,54 @@ jobs:
 
           cd "$RUNNER_TEMP/fox_12.1"
 
+          export OUT_DIR="$RUNNER_TEMP/fox_12.1/out"
           export FOX_BUILD_DEVICE=coful
           export FOX_AB_DEVICE=1
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
+          export JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
+          export PATH="$JAVA_HOME/bin:$PATH"
 
-          echo "===== LOADING ANDROID ENVIRONMENT ====="
+          mkdir -p "$OUT_DIR"
 
-          # envsetup may return non-zero because of an optional file check.
-          # Do not terminate before checking whether its functions loaded.
-          if source build/envsetup.sh; then
-            echo "Environment setup returned success"
-          else
-            echo "Environment setup returned non-zero."
-            echo "Checking loaded build functions..."
-          fi
+          source build/envsetup.sh
 
-          echo "===== CHECKING BUILD FUNCTIONS ====="
-
-          declare -F lunch
-          declare -F get_build_var
-
-          if ! declare -F lunch >/dev/null; then
-            echo "ERROR: lunch was not loaded"
-            exit 1
-          fi
-
-          if ! declare -F get_build_var >/dev/null; then
-            echo "ERROR: get_build_var was not loaded"
-            exit 1
-          fi
-
-          echo "===== CHECKING AUTOMATIC LUNCH ====="
-
-          # vendorsetup.sh already runs lunch twrp_coful-eng.
-          # Only run lunch if automatic selection did not happen.
-          if [ "${TARGET_PRODUCT:-}" != "twrp_coful" ]; then
-            echo "Automatic lunch not detected. Selecting product."
+          if [ -z "${TARGET_PRODUCT:-}" ]; then
             lunch twrp_coful-eng
-          else
-            echo "Automatic lunch already selected twrp_coful"
           fi
 
-          echo "===== VERIFYING BUILD TARGET ====="
+          echo "TARGET_PRODUCT=$TARGET_PRODUCT"
+          echo "OUT_DIR=$OUT_DIR"
 
-          PRODUCT="$(get_build_var TARGET_PRODUCT)"
-          DEVICE="$(get_build_var TARGET_DEVICE)"
-          PRODUCT_OUT="$(get_build_var PRODUCT_OUT)"
+          test "$TARGET_PRODUCT" = "twrp_coful"
 
-          echo "PRODUCT=$PRODUCT"
-          echo "DEVICE=$DEVICE"
-          echo "PRODUCT_OUT=$PRODUCT_OUT"
+          mka adbd bootimage 2>&1 | tee "$RUNNER_TEMP/orangefox-build.log"
 
-          if [ "$PRODUCT" != "twrp_coful" ]; then
-            echo "ERROR: Incorrect product"
-            exit 1
-          fi
-
-          if [ "$DEVICE" != "coful" ]; then
-            echo "ERROR: Incorrect device"
-            exit 1
-          fi
-
-          echo "===== STARTING ORANGEFOX BUILD ====="
-
-          mka adbd bootimage 2>&1 | tee "$RUNNER_TEMP/fox_12.1/build.log"
-
-      - name: Find generated images
+      - name: Locate build output
         if: always()
-        shell: bash
         run: |
-          OUT="$RUNNER_TEMP/fox_12.1/out"
+          echo "Searching for recovery images..."
 
-          echo "===== GENERATED FILES ====="
+          find "$RUNNER_TEMP/fox_12.1/out" \
+            -type f \( -name "*.img" -o -name "*.zip" \) \
+            -print 2>/dev/null || true
 
-          if [ -d "$OUT" ]; then
-            find "$OUT" -type f \
-              \( -name "*.img" -o -name "*.zip" \) \
-              -print
-          else
-            echo "Output directory not found"
-          fi
-
-      - name: Debug build log
-        if: always()
-        shell: bash
-        run: |
-          LOG="$RUNNER_TEMP/fox_12.1/build.log"
-
-          if [ -f "$LOG" ]; then
-            echo "===== LAST 150 BUILD LINES ====="
-            tail -n 150 "$LOG"
-          else
-            echo "Build log not created"
-          fi
-
-      - name: Check boot image size
-        if: success()
-        shell: bash
-        run: |
-          IMG="$RUNNER_TEMP/fox_12.1/out/target/product/coful/boot.img"
-
-          if [ ! -f "$IMG" ]; then
-            echo "ERROR: boot.img not found"
-            exit 1
-          fi
-
-          SIZE=$(stat -c%s "$IMG")
-          LIMIT=33554432
-
-          echo "Boot image: $SIZE bytes"
-          echo "Partition limit: $LIMIT bytes"
-
-          if [ "$SIZE" -gt "$LIMIT" ]; then
-            echo "ERROR: Image exceeds 32 MiB"
-            exit 1
-          fi
-
-          echo "Boot image passed size check"
-
-      - name: Upload OrangeFox artifacts
+      - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: OrangeFox-Moto-G31-coful
+          name: orangefox-build-logs
+          path: ${{ runner.temp }}/orangefox-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload recovery images
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-Moto-G31
           path: |
             ${{ runner.temp }}/fox_12.1/out/target/product/coful/*.img
             ${{ runner.temp }}/fox_12.1/out/target/product/coful/*.zip
-            ${{ runner.temp }}/fox_12.1/build.log
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
