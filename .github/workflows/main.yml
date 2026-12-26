@@ -95,11 +95,25 @@ jobs:
           test -f device/motorola/coful/prebuilt/kernel
           test -f device/motorola/coful/prebuilt/dtb.img
 
+
       - name: Build OrangeFox
         shell: bash
         run: |
-          set -o pipefail
           cd "$RUNNER_TEMP/fox_12.1"
+
+          set -euxo pipefail
+
+          echo "Checking device tree..."
+
+          ls -la device/motorola/coful/
+
+          test -f device/motorola/coful/AndroidProducts.mk
+          test -f device/motorola/coful/twrp_coful.mk
+          test -f device/motorola/coful/fox_coful.mk
+          test -f device/motorola/coful/BoardConfig.mk
+
+          echo "Checking product registration..."
+          cat device/motorola/coful/AndroidProducts.mk
 
           export FOX_BUILD_DEVICE=coful
           export FOX_AB_DEVICE=1
@@ -110,7 +124,14 @@ jobs:
 
           lunch twrp_coful-eng
 
+          echo "Checking selected target..."
+          get_build_var TARGET_PRODUCT
+          get_build_var TARGET_DEVICE
+          get_build_var PRODUCT_OUT
+
+          echo "Starting compilation..."
           mka adbd bootimage 2>&1 | tee build.log
+
           
       - name: Check boot image size
         shell: bash
