@@ -40,6 +40,22 @@ jobs:
             unzip xz-utils zip zlib1g-dev \
             device-tree-compiler
 
+      - name: Install Android Repo tool
+        shell: bash
+        run: |
+          mkdir -p "$HOME/bin"
+
+          curl -fL \
+            https://storage.googleapis.com/git-repo-downloads/repo \
+            -o "$HOME/bin/repo"
+
+          chmod +x "$HOME/bin/repo"
+
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+          "$HOME/bin/repo" version
+
+
       
       - name: Sync OrangeFox source
         shell: bash
