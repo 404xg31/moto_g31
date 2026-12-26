@@ -33,17 +33,34 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            bc bison build-essential cpio curl \
-            flex fontconfig g++-multilib gcc-multilib \
-            git gnupg lib32ncurses5-dev lib32z1-dev \
-            libc6-dev-i386 libgl1-mesa-dev \
-            libncurses5 libx11-dev libxml2-utils \
-            lzma python3 python-is-python3 \
-            unzip x11proto-core-dev xsltproc \
-            xz-utils zip zlib1g-dev \
-            openjdk-11-jdk rsync lzop \
-            libssl-dev libelf-dev device-tree-compiler
+          sudo apt-get install -y --no-install-recommends \
+            bc \
+            bison \
+            build-essential \
+            cpio \
+            curl \
+            flex \
+            fontconfig \
+            g++-multilib \
+            gcc-multilib \
+            git \
+            gnupg \
+            lib32ncurses5-dev \
+            lib32z1-dev \
+            libc6-dev-i386 \
+            libgl1-mesa-dev \
+            libncurses5 \
+            libx11-dev \
+            libxml2-utils \
+            lzma \
+            python-is-python3 \
+            python3 \
+            unzip \
+            x11proto-core-dev \
+            xsltproc \
+            xz-utils \
+            zip \
+            zlib1g-dev
 
       - name: Install Android Repo tool
         shell: bash
@@ -112,6 +129,18 @@ jobs:
           test -f "$DEST/prebuilt/dtb.img"
 
           echo "Moto G31 tree installed successfully"
+       
+      - name: Place device tree and verify binary permissions
+        run: |
+          rm -rf twrp_ws/device/motorola/coful
+          mkdir -p twrp_ws/device/motorola
+          cp -a dt_coful twrp_ws/device/motorola/coful
+          rm -rf twrp_ws/device/motorola/coful/.git
+          chmod +x \
+            twrp_ws/device/motorola/coful/recovery/root/first_stage_ramdisk/system/bin/snapuserd \
+            twrp_ws/device/motorola/coful/recovery/root/system/bin/mtk_plpath_utils \
+            twrp_ws/device/motorola/coful/recovery/root/vendor/bin/mcDriverDaemon \
+            twrp_ws/device/motorola/coful/recovery/root/vendor/bin/hw/*
 
       - name: Check OrangeFox configuration
         shell: bash
