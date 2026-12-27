@@ -175,6 +175,19 @@ jobs:
 
           echo "OrangeFox build command completed"
 
+       - name: Check Image Sizes
+         if: always()
+         run: |
+          cd "$RUNNER_TEMP/fox_12.1"
+          echo "===== KERNEL ====="
+          ls -lh out/target/product/coful/kernel
+          echo "===== RAMDISK ====="
+          ls -lh out/target/product/coful/ramdisk-recovery.img
+          echo "===== DTB ====="
+          ls -lh device/motorola/coful/prebuilt/dtb.img
+          echo "===== BOOT IMAGE ====="
+          ls -lh out/target/product/coful/boot.img
+
       - name: Locate build output
         if: always()
         shell: bash
