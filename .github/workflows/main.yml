@@ -56,20 +56,17 @@ jobs:
       - name: Validate device tree
         run: |
           set -e
-
           test -f dt_coful/BoardConfig.mk
           test -f dt_coful/vendorsetup.sh
           test -f dt_coful/AndroidProducts.mk
           test -f dt_coful/twrp_coful.mk
           test -f dt_coful/prebuilt/kernel
           test -f dt_coful/prebuilt/dtb.img
-
           echo "Device tree validation passed"
 
       - name: Sync OrangeFox source
         run: |
           set -e
-
           mkdir -p "$RUNNER_TEMP/orangefox-sync"
           cd "$RUNNER_TEMP/orangefox-sync"
 
@@ -85,7 +82,6 @@ jobs:
       - name: Copy device tree
         run: |
           set -e
-
           mkdir -p "$RUNNER_TEMP/fox_12.1/device/motorola/coful"
 
           rsync -a --delete \
@@ -104,7 +100,6 @@ jobs:
           echo "Prebuilt files:"
           ls -lh device/motorola/coful/prebuilt/
 
-          echo "Checking output directory..."
           mkdir -p "$RUNNER_TEMP/fox_12.1/out"
 
       - name: Build OrangeFox
@@ -124,8 +119,6 @@ jobs:
 
           mkdir -p "$OUT_DIR"
 
-          mkdir -p "$RUNNER_TEMP"
-
           exec > >(tee -a "$RUNNER_TEMP/orangefox-build.log") 2>&1
 
           echo "=================================="
@@ -143,8 +136,6 @@ jobs:
             echo "WARNING: envsetup returned non-zero"
           fi
 
-          echo "Checking lunch command..."
-
           if ! declare -F lunch >/dev/null; then
             echo "ERROR: lunch command not found"
             exit 1
@@ -157,36 +148,35 @@ jobs:
             lunch twrp_coful-eng
           fi
 
-          echo "=================================="
           echo "TARGET_PRODUCT=${TARGET_PRODUCT:-UNSET}"
-          echo "OUT_DIR=$OUT_DIR"
-          echo "=================================="
 
           if [ "${TARGET_PRODUCT:-}" != "twrp_coful" ]; then
             echo "ERROR: Wrong build target"
             exit 1
           fi
 
-          echo "Checking output path..."
-
           echo "Starting OrangeFox compilation..."
-
           mka adbd bootimage
 
           echo "OrangeFox build command completed"
 
-       - name: Check Image Sizes
-         if: always()
-         run: |
+      - name: Check Image Sizes
+        if: always()
+        shell: bash
+        run: |
           cd "$RUNNER_TEMP/fox_12.1"
+
           echo "===== KERNEL ====="
-          ls -lh out/target/product/coful/kernel
+          ls -lh out/target/product/coful/kernel || true
+
           echo "===== RAMDISK ====="
-          ls -lh out/target/product/coful/ramdisk-recovery.img
+          ls -lh out/target/product/coful/ramdisk-recovery.img || true
+
           echo "===== DTB ====="
-          ls -lh device/motorola/coful/prebuilt/dtb.img
+          ls -lh device/motorola/coful/prebuilt/dtb.img || true
+
           echo "===== BOOT IMAGE ====="
-          ls -lh out/target/product/coful/boot.img
+          ls -lh out/target/product/coful/boot.img || true
 
       - name: Locate build output
         if: always()
