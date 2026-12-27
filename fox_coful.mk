@@ -10,12 +10,8 @@ OF_USE_MAGISKBOOT := 1
 OF_SKIP_FBE_DECRYPTION_SDKVERSION := 1
 OF_BIND_MOUNT_SDCARD_ON_FORMAT := 1
 
-
 # Maximum permissible splash image size (in kilobytes); do *NOT* increase
 OF_SPLASH_MAX_SIZE := 128
-
-# Custom pic for maintainers about section info
-# OF_MAINTAINER := 404xG31
 
 # OrangeFox GUI settings
 OF_SCREEN_H := 2400
