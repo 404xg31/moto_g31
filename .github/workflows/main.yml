@@ -55,6 +55,8 @@ jobs:
 
       - name: Validate device tree
         run: |
+          set -e
+
           test -f dt_coful/BoardConfig.mk
           test -f dt_coful/vendorsetup.sh
           test -f dt_coful/AndroidProducts.mk
@@ -62,8 +64,12 @@ jobs:
           test -f dt_coful/prebuilt/kernel
           test -f dt_coful/prebuilt/dtb.img
 
+          echo "Device tree validation passed"
+
       - name: Sync OrangeFox source
         run: |
+          set -e
+
           mkdir -p "$RUNNER_TEMP/orangefox-sync"
           cd "$RUNNER_TEMP/orangefox-sync"
 
@@ -78,21 +84,28 @@ jobs:
 
       - name: Copy device tree
         run: |
+          set -e
+
           mkdir -p "$RUNNER_TEMP/fox_12.1/device/motorola/coful"
 
           rsync -a --delete \
             dt_coful/ \
             "$RUNNER_TEMP/fox_12.1/device/motorola/coful/"
 
+          echo "Device tree copied"
+
       - name: Configure build
         run: |
           cd "$RUNNER_TEMP/fox_12.1"
 
-          echo "Checking device tree..."
-          ls device/motorola/coful
+          echo "Device configuration:"
+          ls -la device/motorola/coful
 
-          echo "Checking kernel..."
+          echo "Prebuilt files:"
           ls -lh device/motorola/coful/prebuilt/
+
+          echo "Checking output directory..."
+          mkdir -p "$RUNNER_TEMP/fox_12.1/out"
 
       - name: Build OrangeFox
         shell: bash
@@ -111,33 +124,78 @@ jobs:
 
           mkdir -p "$OUT_DIR"
 
-          source build/envsetup.sh
+          mkdir -p "$RUNNER_TEMP"
 
-          if [ -z "${TARGET_PRODUCT:-}" ]; then
+          exec > >(tee -a "$RUNNER_TEMP/orangefox-build.log") 2>&1
+
+          echo "=================================="
+          echo "OrangeFox Moto G31 Build"
+          echo "=================================="
+
+          echo "OUT_DIR=$OUT_DIR"
+          echo "FOX_BUILD_DEVICE=$FOX_BUILD_DEVICE"
+
+          echo "Loading build environment..."
+
+          if source build/envsetup.sh; then
+            echo "Environment setup completed"
+          else
+            echo "WARNING: envsetup returned non-zero"
+          fi
+
+          echo "Checking lunch command..."
+
+          if ! declare -F lunch >/dev/null; then
+            echo "ERROR: lunch command not found"
+            exit 1
+          fi
+
+          echo "Current TARGET_PRODUCT=${TARGET_PRODUCT:-UNSET}"
+
+          if [ "${TARGET_PRODUCT:-}" != "twrp_coful" ]; then
+            echo "Selecting twrp_coful-eng..."
             lunch twrp_coful-eng
           fi
 
-          echo "TARGET_PRODUCT=$TARGET_PRODUCT"
+          echo "=================================="
+          echo "TARGET_PRODUCT=${TARGET_PRODUCT:-UNSET}"
           echo "OUT_DIR=$OUT_DIR"
+          echo "=================================="
 
-          test "$TARGET_PRODUCT" = "twrp_coful"
+          if [ "${TARGET_PRODUCT:-}" != "twrp_coful" ]; then
+            echo "ERROR: Wrong build target"
+            exit 1
+          fi
 
-          mka adbd bootimage 2>&1 | tee "$RUNNER_TEMP/orangefox-build.log"
+          echo "Checking output path..."
+
+          echo "Starting OrangeFox compilation..."
+
+          mka adbd bootimage
+
+          echo "OrangeFox build command completed"
 
       - name: Locate build output
         if: always()
+        shell: bash
         run: |
-          echo "Searching for recovery images..."
+          echo "Searching build output..."
 
           find "$RUNNER_TEMP/fox_12.1/out" \
             -type f \( -name "*.img" -o -name "*.zip" \) \
             -print 2>/dev/null || true
 
+          echo "Checking expected product directory..."
+
+          ls -lah \
+            "$RUNNER_TEMP/fox_12.1/out/target/product/coful" \
+            2>/dev/null || true
+
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: orangefox-build-logs
+          name: OrangeFox-Moto-G31-Build-Logs
           path: ${{ runner.temp }}/orangefox-build.log
           if-no-files-found: ignore
           retention-days: 7
