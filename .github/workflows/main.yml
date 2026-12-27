@@ -173,6 +173,28 @@ jobs:
           echo "===== LARGEST RECOVERY FILES ====="
           du -ah "$OUT/recovery/root" 2>/dev/null | sort -rh | head -40
 
+      
+      - name: Find Large Recovery Files
+        if: always()
+        shell: bash
+        run: |
+          ROOT="$RUNNER_TEMP/fox_12.1/out/target/product/coful/recovery/root"
+
+          echo "===== TERMINFO FILES ====="
+          find "$ROOT/system/etc/terminfo" -type f \
+            -printf '%s %p\n' 2>/dev/null | sort -nr | head -40
+
+          echo "===== TWRES FILES ====="
+          find "$ROOT/twres" -type f \
+            -printf '%s %p\n' 2>/dev/null | sort -nr | head -40
+
+          echo "===== SYSTEM BIN FILES ====="
+          find "$ROOT/system/bin" -type f \
+            -printf '%s %p\n' 2>/dev/null | sort -nr | head -30
+
+          echo "===== SYMLINKS ====="
+          find "$ROOT" -type l | head -50
+
       - name: Locate build output
         if: always()
         shell: bash
