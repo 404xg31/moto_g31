@@ -1,6 +1,6 @@
 #
 # OrangeFox settings
-OF_HIDE_NOTCH := 1
+OF_HIDE_NOTCH := 0
 OF_USE_GREEN_LED := 0
 OF_FLASHLIGHT_ENABLE := 1
 OF_ALLOW_DISABLE_NAVBAR := 0
@@ -15,7 +15,7 @@ OF_BIND_MOUNT_SDCARD_ON_FORMAT := 1
 OF_SPLASH_MAX_SIZE := 128
 
 # Custom pic for maintainers about section info
-OF_MAINTAINER := 404xG31
+# OF_MAINTAINER := 404xG31
 
 # OrangeFox GUI settings
 OF_SCREEN_H := 2400
