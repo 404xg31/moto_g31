@@ -44,8 +44,8 @@ export FOX_BUILD_TYPE="Unofficial"
 export FOX_ENABLE_APP_MANAGER=0
 
 # Binaries & Tools
-export FOX_USE_BASH_SHELL=1
-export FOX_ASH_IS_BASH=1
+export FOX_USE_BASH_SHELL=0
+export FOX_ASH_IS_BASH=0
 export FOX_USE_NANO_EDITOR=0
 export FOX_USE_TAR_BINARY=0
 export FOX_USE_SED_BINARY=0
