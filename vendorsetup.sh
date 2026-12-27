@@ -46,10 +46,10 @@ export FOX_ENABLE_APP_MANAGER=0
 # Binaries & Tools
 export FOX_USE_BASH_SHELL=1
 export FOX_ASH_IS_BASH=1
-export FOX_USE_NANO_EDITOR=1
-export FOX_USE_TAR_BINARY=1
-export FOX_USE_SED_BINARY=1
-export FOX_USE_XZ_UTILS=1
+export FOX_USE_NANO_EDITOR=0
+export FOX_USE_TAR_BINARY=0
+export FOX_USE_SED_BINARY=0
+export FOX_USE_XZ_UTILS=0
 export FOX_AB_DEVICE=1
 
 	lunch twrp_$FDEVICE-eng
